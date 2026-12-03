@@ -214,6 +214,7 @@ var hint  = document.getElementById('hint');
 var errEl = document.getElementById('err');
 var mode  = '';          // 'spin' | 'visit' | 'redeem'
 var busy  = false;
+var minReceiptRub = 0;
 var tick  = null;        // обратный отсчёт кода
 var poll  = null;        // опрос статуса, пока показан код
 
@@ -323,6 +324,7 @@ function showPrize(label, name, meta) {
 }
 
 function render(st) {
+  minReceiptRub = Number(st.minReceiptRub) || 0;
   errEl.textContent = '';
   $('codeBox').hidden = true;
   clearTick();
@@ -334,7 +336,9 @@ function render(st) {
     if (st.canRedeem) {
       mode = 'redeem';
       setBtn('Забрать приз', true);
-      hint.textContent = 'Отсканируй чек, который пробили сегодня. Тот, по которому крутил, не подойдёт';
+      hint.textContent = minReceiptRub
+        ? 'Отсканируй новый чек «Ронина» от ' + minReceiptRub + ' ₽. По нему ты получишь код для администратора.'
+        : 'Отсканируй чек, который пробили сегодня. Тот, по которому крутил, не подойдёт';
     } else {
       mode = '';
       setBtn('', false);
@@ -354,7 +358,9 @@ function render(st) {
     mode = 'spin';
     sub.textContent = 'Отсканируй чек и крути ленту';
     setBtn('Сканировать чек', true);
-    hint.textContent = 'QR-код внизу кассового чека';
+    hint.textContent = minReceiptRub
+      ? 'Для прокрута нужен один чек «Ронина» от ' + minReceiptRub + ' ₽. QR-код внизу чека.'
+      : 'QR-код внизу кассового чека';
   } else {
     mode = '';
     sub.textContent = 'Приходи ещё';
@@ -435,10 +441,14 @@ function doSpin(qr) {
     if (!r.ok) { errEl.textContent = r.error || 'Не получилось'; busy = false; setBtn(again, true); return; }
     runStrip(r.index, function () {
       busy = false;
-      showPrize('Выпало', r.prize, 'Забрать со следующего визита, до ' + r.expires);
+      showPrize('Выпало', r.prize, r.pickupFrom
+        ? 'Забрать с ' + r.pickupFrom + '. Приз действует до ' + r.expires
+        : 'Забрать со следующего визита, до ' + r.expires);
       setBtn('', false);
       sub.textContent = 'Приз твой';
-      hint.textContent = 'Понадобится чек следующего визита';
+      hint.textContent = r.minReceiptRub
+        ? 'В следующий визит понадобится новый чек от ' + r.minReceiptRub + ' ₽.'
+        : 'Понадобится чек следующего визита';
     });
   }).catch(function () {
     errEl.textContent = 'Нет связи с сервером.'; busy = false; setBtn(again, true);
@@ -464,7 +474,10 @@ btn.onclick = function () {
   if (mode === 'visit') { doSpin(null); return; }
   if (!tg.showScanQrPopup) { errEl.textContent = 'Обнови Telegram — нужен сканер QR.'; return; }
   var m = mode;
-  tg.showScanQrPopup({ text: 'QR-код внизу кассового чека' }, function (qr) {
+  var scanText = minReceiptRub
+    ? (m === 'redeem' ? 'QR нового чека' : 'QR чека') + ' «Ронина» от ' + minReceiptRub + ' ₽'
+    : 'QR-код внизу кассового чека';
+  tg.showScanQrPopup({ text: scanText }, function (qr) {
     if (!qr) return false;
     if (tg.closeScanQrPopup) tg.closeScanQrPopup();
     if (m === 'spin') doSpin(qr); else doRedeem(qr);
